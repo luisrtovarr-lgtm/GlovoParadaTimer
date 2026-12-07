@@ -1,0 +1,51 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Encuentra el proyecto estés como lo hayas subido (raíz, subcarpeta o .zip)
+      - name: Localizar el proyecto
+        run: |
+          if [ -z "$(find . -name settings.gradle.kts -not -path './.git/*' | head -1)" ]; then
+            ZIP=$(find . -iname '*.zip' -not -path './.git/*' | head -1)
+            if [ -n "$ZIP" ]; then
+              echo "Descomprimiendo $ZIP"
+              unzip -oq "$ZIP" -d _proyecto
+            fi
+          fi
+          SETTINGS=$(find . -name settings.gradle.kts -not -path './.git/*' | head -1)
+          if [ -z "$SETTINGS" ]; then
+            echo "No se encuentra settings.gradle.kts. Archivos del repo:"
+            find . -not -path './.git/*' | head -60
+            exit 1
+          fi
+          DIR=$(dirname "$SETTINGS")
+          echo "Proyecto en: $DIR"
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Compilar APK debug
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GlovoParadaTimer-debug
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          
